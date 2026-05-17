@@ -306,23 +306,25 @@ Tailwind v4 uses logical properties by default in many utilities. Prefer:
 
 | Location | Purpose |
 |----------|---------|
-| `theme/frontend/islands/*.js` | Interactive components — lazy-loaded by revive.js |
-| `theme/frontend/lib/*.js` | Shared utilities (a11y, revive, view-transitions) |
-| `theme/frontend/entrypoints/theme.js` | Entry point — initializes revive and global setup |
+| `theme/frontend/islands/*.js` | Interactive components — lazy-loaded by the `vite-plugin-shopify-theme-islands` runtime |
+| `theme/frontend/lib/*.js` | Shared utilities (a11y, events, utils) |
+| `theme/frontend/entrypoints/theme.js` | Entry point — `import 'vite-plugin-shopify-theme-islands/revive'` plus global setup |
 
 **No `{% javascript %}` tags** — all JS goes through Vite.
 
 ### Island Hydration Pattern
 
-Islands are custom elements in `theme/frontend/islands/` that are lazy-loaded when detected in the DOM. The `revive.js` system watches for elements with kebab-case tag names matching files in `islands/`.
+Islands are custom elements in `theme/frontend/islands/`. At build time the plugin reads each file's static `customElements.define("tag", ...)` call (one per file, required) and emits a virtual module that maps every registered tag to a lazy `import()` of its file. At runtime, the revive runtime scans the DOM (initial scan + `MutationObserver`), evaluates each element's `client:*` directives, and loads the module when the gates resolve. The filename is convention — the tag inside `customElements.define(...)` is what owns the lazy-load boundary.
 
-**Hydration directives** (attributes on the custom element):
+**Hydration directives** (attributes on the custom element). Multiple directives chain sequentially in canonical order (`visible → media → idle → defer → interaction → custom`); every gate must pass before the next is evaluated (AND semantics).
 
-| Directive | When it hydrates |
-|-----------|-----------------|
-| `client:visible` | Element enters viewport (IntersectionObserver) |
-| `client:idle` | Browser idle time (requestIdleCallback / 200ms) |
-| `client:media="(query)"` | Media query matches |
+| Directive | When it hydrates | Per-element override |
+|-----------|-----------------|----------------------|
+| `client:visible` | Element enters viewport (`IntersectionObserver`, 200 px `rootMargin`) | `client:visible="0px"` |
+| `client:media="(query)"` | Media query matches | — |
+| `client:idle` | Browser idle (`requestIdleCallback`, 500 ms fallback) | `client:idle="2000"` |
+| `client:defer` | After a fixed delay (default 3000 ms) | `client:defer="1000"` |
+| `client:interaction` | On `mouseenter`, `touchstart`, or `focusin` | `client:interaction="mouseenter"` |
 | *(none)* | Immediately on DOM insertion |
 
 ```liquid

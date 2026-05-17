@@ -15,7 +15,7 @@ corepack enable
 pnpm install
 ```
 
-Corepack ships with Node.js 20+ and pins the exact pnpm version from `package.json`.
+Corepack ships with Node.js 22+ and pins the exact pnpm version from `package.json`.
 
 ## 2. Project structure
 

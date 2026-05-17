@@ -37,14 +37,20 @@ package.json     → Dependencies and scripts
 
 The core pattern: Liquid renders HTML server-side, interactive components hydrate client-side via Web Components.
 
-- **`theme/frontend/lib/revive.js`** — Hydration runtime. Uses `import.meta.glob()` to map all `theme/frontend/islands/*.js` files. Scans the DOM for custom elements with kebab-case names matching island files, then loads them based on hydration directives.
-- **`theme/frontend/islands/*.js`** — Each file defines one custom element (extends `HTMLElement`, registered with `customElements.define`). These are dynamically imported by revive.js.
-- **`theme/frontend/entrypoints/theme.js`** — Main entry point, imports revive and accessibility utilities.
+- **`vite-plugin-shopify-theme-islands/revive`** — Hydration runtime, imported in `theme/frontend/entrypoints/theme.js`. The plugin scans `theme/frontend/islands/` at build time, reads each file's static `customElements.define("tag", ...)` call (the default `tagSource: "registeredTag"` mode), and emits a virtual module mapping tag → lazy import. The runtime watches the DOM (initial scan + `MutationObserver`), evaluates each element's `client:*` directives, and dynamically imports the matching island module when the gates resolve.
+- **`theme/frontend/islands/*.js`** — Each file defines exactly one custom element and must contain one static `customElements.define("tag", Class)` call. The tag in that call owns the file's lazy-load boundary; the filename is convention, not a plugin requirement.
+- **`theme/frontend/entrypoints/theme.js`** — Main entry point: `import 'vite-plugin-shopify-theme-islands/revive'` plus accessibility utilities.
 
-Three hydration directives (set as HTML attributes in Liquid templates):
-- `client:idle` — Load when main thread is free (`requestIdleCallback`)
-- `client:visible` — Load when element enters viewport (`IntersectionObserver`)
-- `client:media="(query)"` — Load when media query matches
+Five built-in hydration directives (set as HTML attributes in Liquid templates):
+- `client:idle` — Load when main thread is free (`requestIdleCallback`, 500 ms timeout fallback). Override per element with `client:idle="2000"`.
+- `client:visible` — Load when the element enters the viewport (`IntersectionObserver`, 200 px `rootMargin`). Override per element with `client:visible="0px"`.
+- `client:media="(query)"` — Load when the media query matches.
+- `client:defer` — Load after a fixed delay (default 3000 ms). Override per element with `client:defer="1000"`.
+- `client:interaction` — Load on `mouseenter`, `touchstart`, or `focusin`. Override per element with `client:interaction="mouseenter"`.
+
+Multiple directives on one element resolve **sequentially** in the order `visible → media → idle → defer → interaction → custom`. Each gate must pass before the next is evaluated (AND semantics, not first-to-fire). Custom directives can be added via `directives.custom` in `vite.config.js`.
+
+Child islands nested inside an unloaded parent are held until the parent's module resolves, then re-scanned. The runtime also re-scans subtrees on Shopify Theme Editor section/block events.
 
 ### Shopify Theme Structure → Vite Pipeline
 
@@ -55,7 +61,7 @@ Layout (theme.liquid)
   → in prod: points to Shopify CDN asset URLs from manifest
   → Sections contain Blocks which use Snippets
   → Snippets render custom elements with hydration directives
-  → revive.js dynamically imports matching island JS
+  → the revive runtime (from vite-plugin-shopify-theme-islands) dynamically imports matching island JS once the directive gates resolve
 ```
 
 `theme/snippets/vite-tag.liquid` and `theme/snippets/importmap.liquid` are **auto-generated** by vite-plugin-shopify — don't edit them manually.
@@ -76,7 +82,7 @@ The theme uses CSS variables set in Liquid (from Shopify theme settings) that fe
 
 ### Key Files
 
-- `theme/frontend/lib/revive.js` — Island hydration framework
+- `theme/frontend/entrypoints/theme.js` — Imports `vite-plugin-shopify-theme-islands/revive` to activate the island runtime
 - `theme/frontend/lib/a11y.js` — Focus trap and accessibility utilities
 - `theme/frontend/lib/utils.js` — Shared helpers (debounce, fetchConfig)
 - `theme/frontend/styles/theme.css` — Tailwind @theme design tokens

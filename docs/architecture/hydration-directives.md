@@ -26,13 +26,13 @@ flowchart TD
 
 ## Directive reference
 
-| Directive | Syntax | Browser API | Timing |
-|-----------|--------|-------------|--------|
-| Idle | `client:idle` | [`requestIdleCallback`](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestIdleCallback) | After main thread is free (500ms timeout fallback) |
-| Visible | `client:visible` | [`IntersectionObserver`](https://developer.mozilla.org/en-US/docs/Web/API/IntersectionObserver) | Within 200px of the viewport |
-| Media | `client:media="(query)"` | [`matchMedia`](https://developer.mozilla.org/en-US/docs/Web/API/Window/matchMedia) | When the media query matches |
-| Defer | `client:defer` | `setTimeout` | 2 seconds after page load |
-| Interaction | `client:interaction` | Event listeners | On `mouseenter`, `touchstart`, or `focusin` |
+| Directive | Syntax | Browser API | Timing | Per-element override |
+|-----------|--------|-------------|--------|----------------------|
+| Idle | `client:idle` | [`requestIdleCallback`](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestIdleCallback) | After main thread is free (500ms timeout fallback) | `client:idle="2000"` — timeout in ms |
+| Visible | `client:visible` | [`IntersectionObserver`](https://developer.mozilla.org/en-US/docs/Web/API/IntersectionObserver) | Within 200px of the viewport | `client:visible="0px"` — overrides `rootMargin` |
+| Media | `client:media="(query)"` | [`matchMedia`](https://developer.mozilla.org/en-US/docs/Web/API/Window/matchMedia) | When the media query matches | — |
+| Defer | `client:defer` | `setTimeout` | After a fixed 3000 ms delay | `client:defer="1000"` — delay in ms |
+| Interaction | `client:interaction` | Event listeners | On `mouseenter`, `touchstart`, or `focusin` | `client:interaction="mouseenter"` — subset of supported events |
 
 ### `client:idle`
 
@@ -68,11 +68,15 @@ The query must include parentheses: `client:media="(max-width: 1023px)"`, not `c
 
 ### `client:defer`
 
-Loads after a 2-second delay. Good for third-party integrations or components where a slight delay is acceptable.
+Loads after a fixed delay. The default is 3000 ms; pass a value (`client:defer="1000"`) to override on a single element. Invalid values warn and fall back to the configured default. Unlike `client:idle`, which waits for genuine browser idle time, `client:defer` always waits the exact number of milliseconds.
 
 ```liquid
 <island-demo-defer client:defer>
-  <!-- Low-priority content -->
+  <!-- Low-priority content — loads after 3s -->
+</island-demo-defer>
+
+<island-demo-defer client:defer="1000">
+  <!-- Same, but with a 1s delay -->
 </island-demo-defer>
 ```
 
@@ -86,19 +90,54 @@ Loads on first `mouseenter`, `touchstart`, or `focusin`. The triggering event fi
 </island-demo-interaction>
 ```
 
-## Combining directives
-
-An element can have multiple directives. The first condition met triggers the load:
+Narrow the events per element by passing a subset (`mouseenter`, `touchstart`, `focusin` are the only supported tokens):
 
 ```liquid
-<my-island client:visible client:interaction>
-  <!-- Loads when visible OR when user interacts — whichever comes first -->
-</my-island>
+<cart-flyout client:interaction="mouseenter">
+  <!-- Hover only — no touch or focus -->
+</cart-flyout>
+```
+
+Unsupported tokens warn and are ignored; if no supported tokens remain, the runtime falls back to the configured default events.
+
+## Combining directives
+
+An element can carry multiple directives. They resolve **sequentially** in a fixed order — `visible → media → idle → defer → interaction → custom` — and each gate must pass before the next is evaluated (AND semantics, not first-to-fire).
+
+```liquid
+<!-- Must scroll into viewport, then wait for hover/touch/focus before loading -->
+<mega-menu client:visible client:interaction>
+  <!-- ... -->
+</mega-menu>
+
+<!-- Must scroll into viewport, then wait for the browser to be idle -->
+<heavy-widget client:visible client:idle>
+  <!-- ... -->
+</heavy-widget>
+```
+
+Because each gate is only wired after the previous one resolves, `client:interaction` listeners are never attached to elements that haven't yet entered the viewport.
+
+## Custom directives
+
+Register your own gates via the plugin's `directives.custom` option to support conditions like URL-hash matches, network quality, or feature flags. A custom directive receives a `load()` callback plus an `AbortSignal` and `onCleanup` helper, so it can wire and tear down its own listeners cleanly. See the plugin README for the full `ClientDirective` signature and registration pattern.
+
+Custom directives always run **after** all built-in gates on the element have passed. Multiple custom directives on the same element also AND together — every one must call `load()` before the island activates.
+
+## Child island cascade
+
+A child island nested inside an unloaded parent stays inert until the parent's module resolves. The runtime then re-walks the parent's subtree and the children activate with their own directives.
+
+```liquid
+<product-form client:visible>
+  <!-- tab-switcher waits for product-form's module before its own gates evaluate -->
+  <tab-switcher client:idle></tab-switcher>
+</product-form>
 ```
 
 ## How directives are parsed
 
-Revive reads all `client:*` attributes, sets up listeners for each, triggers the dynamic import on the first one that fires, and cleans up the rest. If no directive is present on a recognized custom element, revive does not hydrate it.
+The runtime reads each element's `client:*` attributes once and chains them in the canonical order above. If no `client:*` attribute is present on a recognized custom element, the runtime loads the island immediately (no gate). If a built-in attribute has an invalid value (e.g. `client:idle="abc"`), the runtime warns and falls back to the configured default for that directive.
 
 Directives are standard HTML attributes — Liquid passes them through without modification. They work in sections, blocks, and snippets:
 

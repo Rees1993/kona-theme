@@ -49,7 +49,7 @@ Files here become Vite entry points. `entrypoints/theme.js` produces `assets/the
 
 ### `theme/frontend/islands/`
 
-Each `.js` file defines one Web Component. The filename maps to the custom element tag name. See [Islands Architecture](./islands).
+Each `.js` file defines one Web Component and must contain exactly one static `customElements.define("tag", ...)` call. Kona keeps filenames aligned with the tag by convention, but the registered tag is what the plugin uses for ownership. See [Islands Architecture](./islands).
 
 ### `theme/frontend/lib/`
 

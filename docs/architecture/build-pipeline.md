@@ -8,7 +8,7 @@ Plugins execute in order:
 
 ### 1. [`vite-plugin-shopify-theme-islands`](https://github.com/Rees1993/vite-plugin-shopify-theme-islands)
 
-By Alex Rees. Scans `theme/frontend/islands/` for Web Components, provides the `revive` import used by `theme.js`, and maps tag names to module paths at build time. This plugin powers the entire [islands hydration system](./islands) — the `client:*` directive syntax, the revive runtime, and the dynamic import orchestration.
+By Alex Rees. Scans `theme/frontend/islands/` for Web Components at build time, statically reads each file's `customElements.define("tag", ...)` call to derive tag ownership, and emits the virtual `vite-plugin-shopify-theme-islands/revive` module that `theme.js` imports. This plugin powers the entire [islands hydration system](./islands) — the `client:*` directive syntax (sequentially chained, with built-in `visible`/`media`/`idle`/`defer`/`interaction` plus user-defined custom directives), the revive runtime, and the dynamic import orchestration.
 
 ### 2. [`vite-plugin-shopify`](https://github.com/barrel/shopify-vite)
 
@@ -75,7 +75,7 @@ Entry points in `theme/frontend/entrypoints/` are auto-discovered by `vite-plugi
 
 | File | Purpose |
 |------|---------|
-| `theme.js` | Imports the revive runtime and accessibility utilities |
+| `theme.js` | Imports `vite-plugin-shopify-theme-islands/revive` to activate the island runtime, plus accessibility utilities |
 | `theme.css` | Imports Tailwind, design tokens, and CSS layers |
 
 Loaded in the layout via:

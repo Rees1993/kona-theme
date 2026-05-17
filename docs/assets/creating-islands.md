@@ -93,9 +93,9 @@ The HTML works without JavaScript — `hidden` hides the content, and the button
 
 ## How revive discovers islands
 
-The hydration runtime from [`vite-plugin-shopify-theme-islands`](https://github.com/Rees1993/vite-plugin-shopify-theme-islands) uses `import.meta.glob()` to build a map of all `theme/frontend/islands/*.js` files at build time. When the page loads, it scans the DOM for matching custom elements, reads the `client:*` directive, and dynamically imports the module.
+The hydration runtime from [`vite-plugin-shopify-theme-islands`](https://github.com/Rees1993/vite-plugin-shopify-theme-islands) walks `theme/frontend/islands/` at build time, statically reads the `customElements.define("tag", ...)` call in each file, and emits a virtual module that maps every registered tag to a lazy `import()` of its file. When the page loads, the runtime scans the DOM for matching custom elements, evaluates their `client:*` directives in canonical order (`visible → media → idle → defer → interaction → custom`, all AND-chained), and dynamically imports the module once every gate has resolved.
 
-You don't register islands in any central file. Place a `.js` file in `islands/` and use the matching tag in Liquid — that's it.
+You don't register islands in any central file. Place a `.js` file in `islands/` with exactly one static `customElements.define("your-tag", YourClass)` call, then use `<your-tag>` in Liquid — that's it. Each file must contain exactly one static `customElements.define(...)`; missing or duplicate calls fail compilation. Two files registering the same tag also fail compilation — rename, or use the plugin's `resolveTag()` option to remap.
 
 ## Choose a hydration directive
 

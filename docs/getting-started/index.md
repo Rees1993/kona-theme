@@ -8,7 +8,7 @@ Get your dev environment running and start building with islands, [Vite](https:/
 
 ## Requirements
 
-- **Node.js 20+**
+- **Node.js 22+**
 - **pnpm 10+** — activate with `corepack enable`
 - **Shopify CLI** — `npm install -g @shopify/cli`
 - A [Shopify Partner account](https://partners.shopify.com) with a development store

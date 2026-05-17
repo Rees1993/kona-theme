@@ -19,7 +19,7 @@ This starts two servers concurrently: Shopify CLI proxies your store and Vite se
 
 ### Requirements
 
-- **Node.js 20+**
+- **Node.js 22+**
 - **pnpm 10+** — activate with `corepack enable`
 - **Shopify CLI** — `npm install -g @shopify/cli`
 - A [Shopify Partner account](https://partners.shopify.com) with a development store
@@ -32,7 +32,7 @@ Kona has three layers: Liquid renders the page, Vite builds the assets, and isla
 
 **Vite** compiles frontend source (`theme/frontend/`) into production assets (`theme/assets/`). Five plugins handle Shopify integration, import maps, asset cleanup, and Tailwind CSS v4.
 
-**Islands** are Web Components that hydrate on the client. The revive runtime scans the DOM for custom elements, matches them to island files, and loads them based on hydration directives:
+**Islands** are Web Components that hydrate on the client. At build time, `vite-plugin-shopify-theme-islands` reads each island file's static `customElements.define("tag", ...)` call and emits a tag-to-module map. At runtime, the revive layer scans the DOM for matching custom elements and loads them when their hydration directives resolve:
 
 ```liquid
 <header-drawer client:media="(max-width: 1023px)">
@@ -42,13 +42,15 @@ Kona has three layers: Liquid renders the page, Vite builds the assets, and isla
 </header-drawer>
 ```
 
-Three directives control when each island loads:
+Five built-in directives control when each island loads:
 
 | Directive | Loads when |
 |-----------|-----------|
-| `client:idle` | Main thread is free (`requestIdleCallback`) |
 | `client:visible` | Element enters viewport (`IntersectionObserver`) |
 | `client:media="(query)"` | Media query matches |
+| `client:idle` | Main thread is free (`requestIdleCallback`) |
+| `client:defer` | A fixed delay has elapsed (`setTimeout`) |
+| `client:interaction` | The user shows intent (`mouseenter`, `touchstart`, or `focusin`) |
 
 ## Project Layout
 

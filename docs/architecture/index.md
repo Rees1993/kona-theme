@@ -8,14 +8,14 @@ Kona has three layers: Liquid renders the page, Vite builds the assets, and isla
 
 **Build pipeline ([Vite](https://vitejs.dev/))** — Vite compiles frontend source (`theme/frontend/`) into production assets (`theme/assets/`). In development, Vite serves assets with HMR. In production, built files ship from the Shopify CDN. Five plugins coordinate the integration — see [Build Pipeline](./build-pipeline) for credits and details.
 
-**Client hydration (Islands)** — Interactive components are Web Components that hydrate on the client. The revive runtime from [`vite-plugin-shopify-theme-islands`](https://github.com/Rees1993/vite-plugin-shopify-theme-islands) scans the DOM for custom elements, matches them to island files, and loads them based on [hydration directives](./hydration-directives) that control _when_ each component's JavaScript loads.
+**Client hydration (Islands)** — Interactive components are Web Components that hydrate on the client. The revive runtime from [`vite-plugin-shopify-theme-islands`](https://github.com/Rees1993/vite-plugin-shopify-theme-islands) reads each island's static `customElements.define("tag", ...)` call at build time to map tags to lazy imports, watches the DOM (initial scan + `MutationObserver`), and loads each island when its [hydration directives](./hydration-directives) resolve.
 
 ## How the pieces connect
 
 The layout file `theme/layout/theme.liquid` loads two entry points via auto-generated snippets:
 
 - **`theme.css`** — Tailwind CSS v4 with the full design system
-- **`theme.js`** — Imports the revive runtime and accessibility utilities
+- **`theme.js`** — Imports `vite-plugin-shopify-theme-islands/revive` to activate the island runtime, plus accessibility utilities
 
 Sections and snippets render custom elements with hydration directives:
 
@@ -27,7 +27,7 @@ Sections and snippets render custom elements with hydration directives:
 </header-drawer>
 ```
 
-The revive runtime sees `<header-drawer>`, finds `theme/frontend/islands/header-drawer.js`, checks the `client:media` directive, and dynamically imports the island when the media query matches.
+The revive runtime sees `<header-drawer>`, looks up the file whose `customElements.define('header-drawer', ...)` call owns that tag, checks the `client:media` directive, and dynamically imports the island when the media query matches.
 
 All npm packages are devDependencies. No third-party JavaScript ships to the browser — every interactive component is a vanilla Web Component using platform APIs.
 

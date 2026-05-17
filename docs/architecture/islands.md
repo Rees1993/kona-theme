@@ -13,11 +13,13 @@ The hydration runtime is imported in the main entry point:
 import 'vite-plugin-shopify-theme-islands/revive'
 ```
 
-When revive initializes:
+At build time the plugin walks `theme/frontend/islands/`, statically reads each file's `customElements.define("tag", ...)` call (the default `tagSource: "registeredTag"` mode), and emits a virtual module that maps each tag to a lazy `import()` of its file. Duplicate tags fail compilation; a file with no static `customElements.define(...)` also fails. The filename is convention only — the registered tag inside the file is what owns the lazy-load boundary.
 
-1. **Scans the DOM** for custom elements whose tag names match files in `theme/frontend/islands/`. `<cart-drawer>` maps to `cart-drawer.js`.
-2. **Reads directives** — each element's `client:*` attributes determine when to load (`client:idle`, `client:visible`, `client:media`, `client:defer`, `client:interaction`).
-3. **Waits for the condition** — a `client:visible` island only loads when it scrolls into view.
+At runtime:
+
+1. **Scans the DOM** for any custom element whose tag appears in the build-time map.
+2. **Reads directives** — each element's `client:*` attributes (`client:visible`, `client:media`, `client:idle`, `client:defer`, `client:interaction`, plus any registered custom directives) are chained in canonical order.
+3. **Waits for each gate to resolve** — gates run sequentially with AND semantics. A `client:visible client:interaction` element only attaches its interaction listeners after entering the viewport.
 4. **Dynamically imports** the island module, which calls `customElements.define()`. The browser upgrades the element in place and fires `connectedCallback`.
 
 ```mermaid
@@ -40,9 +42,11 @@ sequenceDiagram
 
 Revive uses a [`MutationObserver`](https://developer.mozilla.org/en-US/docs/Web/API/MutationObserver) to watch for custom elements added after initial page load. This handles section rendering in the theme editor, AJAX content (cart updates, search results), and nested islands.
 
-Islands can contain other islands. When a parent hydrates and renders child custom elements, the observer detects them and queues them for hydration. No manual registration is needed.
+Islands can contain other islands. A child island nested inside an unloaded parent is held until the parent's module resolves; the runtime then re-walks the parent's subtree and the child activates with its own directives intact. No manual registration is needed.
 
-If a dynamic import fails, revive retries with exponential backoff for resilience against transient network errors.
+For partial DOM swaps (drawers, modals, AJAX content replacement) the `/revive` module also exports `scan(container)`, `observe(container)`, `unobserve(container)`, and `disconnect()` helpers for explicit subtree control.
+
+By default, failed island loads are not retried — a single dynamic-import failure dequeues the island. Opt into automatic retry with exponential backoff via the plugin's `retry: { retries, delay }` option, and use `directiveTimeout` to abandon islands whose custom directives never call `load()`.
 
 ## Runtime events
 
@@ -57,11 +61,24 @@ document.addEventListener('islands:load', (event) => {
 })
 ```
 
-**`islands:error`** — Fired when an island fails after all retry attempts.
+**`islands:error`** — Fired when an island load fails, a custom directive throws, or `directiveTimeout` expires. Fires on every retry attempt, not only the final failure. The detail includes `tag`, `error`, and `attempt`.
 
 ```js
 document.addEventListener('islands:error', (event) => {
-  console.error(`Failed to load island: ${event.detail.tag}`)
+  console.error(`Failed to load island: ${event.detail.tag}`, event.detail.error)
+})
+```
+
+For typed listeners, import the helpers from the `/events` entry:
+
+```js
+import { onIslandLoad, onIslandError } from 'vite-plugin-shopify-theme-islands/events'
+
+const offLoad = onIslandLoad(({ tag, duration, attempt }) => {
+  analytics.track('island_loaded', { tag, duration, attempt })
+})
+const offError = onIslandError(({ tag, error, attempt }) => {
+  errorReporter.capture(error, { context: tag, attempt })
 })
 ```
 
@@ -137,15 +154,15 @@ Key patterns:
 
 ## Naming convention
 
-The filename maps directly to the custom element tag name:
+Tag ownership is read from the static `customElements.define("tag", ...)` call in each island file — the filename is not what binds the tag. Kona's convention is to keep them in sync (`cart-drawer.js` → `<cart-drawer>`) so the file is easy to find from the tag.
 
-| File | Tag |
-|------|-----|
-| `cart-drawer.js` | `<cart-drawer>` |
-| `product-form.js` | `<product-form>` |
-| `sticky-header.js` | `<sticky-header>` |
+| File | `customElements.define(...)` | Tag |
+|------|------------------------------|-----|
+| `cart-drawer.js` | `customElements.define('cart-drawer', ...)` | `<cart-drawer>` |
+| `product-form.js` | `customElements.define('product-form', ...)` | `<product-form>` |
+| `sticky-header.js` | `customElements.define('sticky-header', ...)` | `<sticky-header>` |
 
-Custom element names [must contain a hyphen](https://developer.mozilla.org/en-US/docs/Web/API/CustomElementRegistry/define) — this is a web platform requirement.
+The plugin requires **exactly one** static `customElements.define(...)` per island file. Custom element names [must contain a hyphen](https://developer.mozilla.org/en-US/docs/Web/API/CustomElementRegistry/define) — this is a web platform requirement. Two files registering the same tag is a compile-time error; rename one or use `resolveTag()` to remap.
 
 ## Component inheritance
 

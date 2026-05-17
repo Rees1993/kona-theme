@@ -54,7 +54,7 @@ VariantSelects        → VariantRadios
 
 | File | Purpose |
 |------|---------|
-| `entrypoints/theme.js` | Main entry — imports revive, initializes disclosure widgets |
+| `entrypoints/theme.js` | Main entry — imports `vite-plugin-shopify-theme-islands/revive` and initializes disclosure widgets |
 | `lib/events.js` | [Event system](./event-system) — typed CustomEvent constants and helpers |
 | `lib/a11y.js` | [Accessibility](./utilities#a11yjs) — focus trapping, disclosure widgets |
 | `lib/utils.js` | [Helpers](./utilities#utilsjs) — fetchConfig, debounce |
